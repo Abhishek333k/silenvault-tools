@@ -91,6 +91,14 @@ class SVHeader extends HTMLElement {
                     <a href="${basePath}/index" class="flex items-center gap-3 transition-transform hover:scale-105 shrink-0 z-50" title="Return to Directory">
                         <img src="${basePath}/assets/img/Banner_with_CREST.webp" alt="SilenVault" class="h-8 md:h-10 lg:h-12 w-auto object-contain transition-all duration-500">
                     </a>
+
+                    <!-- Ecosystem Links -->
+                    <div class="hidden lg:flex items-center gap-6 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
+                        <a href="https://silenvault.com" target="_blank" class="hover:text-cyan-400 transition-colors">Gateway</a>
+                        <a href="${basePath}/index" class="text-blue-400 hover:text-white transition-colors">Tools</a>
+                        <a href="https://taxi.silenvault.com" target="_blank" class="hover:text-emerald-400 transition-colors">Mobility</a>
+                        <a href="https://silenvault.com/community" target="_blank" class="hover:text-amber-400 transition-colors">Dispatches & Forum</a>
+                    </div>
                     
                     <div class="flex items-center gap-3 md:gap-5">
                         <a href="${sponsorLink}" class="flex items-center gap-2 text-xs md:text-sm font-bold text-blue-400 border border-blue-500/30 bg-blue-500/10 px-4 py-2 md:px-5 md:py-2.5 rounded-xl hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all shadow-[0_0_15px_rgba(59,130,246,0.15)]">
@@ -141,6 +149,9 @@ class SVFooter extends HTMLElement {
                             <ul class="space-y-3 text-sm text-slate-500 font-medium">
                                 <li><a href="${basePath}/index" class="hover:text-white transition-colors">Directory</a></li>
                                 <li><a href="${basePath}/about" class="hover:text-white transition-colors">About</a></li>
+                                <li><a href="https://taxi.silenvault.com" target="_blank" class="hover:text-emerald-400 transition-colors">Mobility Radar</a></li>
+                                <li><a href="https://silenvault.com/community" target="_blank" class="hover:text-amber-400 transition-colors">Dispatches & Forum</a></li>
+                                <li><a href="https://silenvault.com" target="_blank" class="hover:text-cyan-400 transition-colors">Sovereign Gateway</a></li>
                                 <li><a href="${sponsorLink}" class="hover:text-white transition-colors">Donate</a></li>
                             </ul>
                         </div>

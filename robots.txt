@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://silenvault.com/sitemap.xml
+Sitemap: https://tools.silenvault.com/sitemap.xml
