@@ -96,6 +96,7 @@ class SVHeader extends HTMLElement {
                     <div class="hidden lg:flex items-center gap-6 text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
                         <a href="https://silenvault.com" target="_blank" class="hover:text-cyan-400 transition-colors">Gateway</a>
                         <a href="${basePath}/index" class="text-blue-400 hover:text-white transition-colors">Tools</a>
+                        <a href="https://games.silenvault.com" target="_blank" class="hover:text-purple-400 transition-colors">Games</a>
                         <a href="https://taxi.silenvault.com" target="_blank" class="hover:text-emerald-400 transition-colors">Mobility</a>
                         <a href="https://silenvault.com/community" target="_blank" class="hover:text-amber-400 transition-colors">Dispatches & Forum</a>
                     </div>
@@ -149,6 +150,7 @@ class SVFooter extends HTMLElement {
                             <ul class="space-y-3 text-sm text-slate-500 font-medium">
                                 <li><a href="${basePath}/index" class="hover:text-white transition-colors">Directory</a></li>
                                 <li><a href="${basePath}/about" class="hover:text-white transition-colors">About</a></li>
+                                <li><a href="https://games.silenvault.com" target="_blank" class="hover:text-purple-400 transition-colors">Games Arcade</a></li>
                                 <li><a href="https://taxi.silenvault.com" target="_blank" class="hover:text-emerald-400 transition-colors">Mobility Radar</a></li>
                                 <li><a href="https://silenvault.com/community" target="_blank" class="hover:text-amber-400 transition-colors">Dispatches & Forum</a></li>
                                 <li><a href="https://silenvault.com" target="_blank" class="hover:text-cyan-400 transition-colors">Sovereign Gateway</a></li>
