@@ -176,7 +176,7 @@
         <div class="flex items-center justify-between gap-3 mb-4 select-none">
             <h1 class="text-lg sm:text-2xl font-bold text-white tracking-tight">TempRoom</h1>
 
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 relative">
                 <!-- Thinking Orbs Status Pill -->
                 <div id="connection-pill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300">
                     <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
@@ -184,6 +184,37 @@
                         <span class="thinking-orb"></span><span class="thinking-orb"></span><span class="thinking-orb"></span>
                     </div>
                     <span id="status-label" class="mono text-[11px] font-medium">Idle</span>
+                </div>
+
+                <!-- Sound & Notification Controls -->
+                <div class="relative">
+                    <button type="button" onclick="toggleAlertsMenu()" id="btn-alerts" title="Sound & Notification Settings" class="p-2 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700 transition-colors relative">
+                        <svg id="icon-bell-on" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                        <svg id="icon-bell-off" class="w-4 h-4 hidden text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4l1.405-1.405A2.032 2.032 0 006 12.158V9a6.002 6.002 0 014-5.659V3a2 2 0 114 0v.341C16.33 4.165 18 6.388 18 9v3.159c0 .538.214 1.055.595 1.436L20 15h-1.586M9 17v1a3 3 0 106 0v-1M3 3l18 18"/></svg>
+                    </button>
+
+                    <!-- Alerts Control Popover -->
+                    <div id="alerts-popover" class="hidden absolute right-0 mt-2 w-64 workspace-panel p-4 z-50 shadow-2xl border-slate-700/80 space-y-3.5">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                            <span class="text-xs font-bold text-white">Alert Controls</span>
+                            <button type="button" onclick="testDing()" class="text-[11px] mono text-blue-400 hover:text-blue-300 transition-colors">Test Ding</button>
+                        </div>
+
+                        <label class="flex items-center justify-between gap-2 cursor-pointer">
+                            <span class="text-xs text-slate-300">Message Sound (Ding)</span>
+                            <input type="checkbox" id="toggle-sound" onchange="updateAlertPrefs()" class="w-4 h-4 accent-blue-500 rounded cursor-pointer">
+                        </label>
+
+                        <label class="flex items-center justify-between gap-2 cursor-pointer">
+                            <span class="text-xs text-slate-300">Background Tab Only</span>
+                            <input type="checkbox" id="toggle-bg-only" onchange="updateAlertPrefs()" class="w-4 h-4 accent-blue-500 rounded cursor-pointer">
+                        </label>
+
+                        <label class="flex items-center justify-between gap-2 cursor-pointer">
+                            <span class="text-xs text-slate-300">Desktop Popups</span>
+                            <input type="checkbox" id="toggle-desktop" onchange="toggleDesktopAlerts(this)" class="w-4 h-4 accent-blue-500 rounded cursor-pointer">
+                        </label>
+                    </div>
                 </div>
 
                 <!-- Privacy Blur Toggle -->
@@ -468,6 +499,7 @@
 
         window.enterRoom = async (e) => {
             e.preventDefault();
+            unlockAudio();
             if (state.isConnecting) return;
             hideLobbyError();
 
@@ -620,7 +652,7 @@
                     time: data.time,
                     replyTo: data.replyTo ?? null
                 });
-                notifyBackgroundTab();
+                notifyIncoming(senderName, data.text);
             });
 
             getMeta((meta, peerId) => {
@@ -662,7 +694,7 @@
                         showToast(`File "${entry.meta.name}" failed integrity check.`, 'error');
                     } else {
                         finalizeFileBubble(meta.id, blob, entry.meta);
-                        notifyBackgroundTab();
+                        notifyIncoming(entry.meta.sender, `📎 ${entry.meta.name}`);
                     }
                     state.incomingFiles.delete(meta.id);
                 }
@@ -1041,16 +1073,155 @@
             bar.classList.remove('hidden');
         }
 
-        function notifyBackgroundTab() {
+        // Sound & Notification Engine (100% client-side Web Audio API)
+        let audioCtx = null;
+        const alertPrefs = loadAlertPrefs();
+
+        function loadAlertPrefs() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('sv_temproom_alerts') || '{}');
+                return {
+                    sound: saved.sound !== false, // default true
+                    bgOnly: Boolean(saved.bgOnly), // default false
+                    desktop: Boolean(saved.desktop) // default false
+                };
+            } catch {
+                return { sound: true, bgOnly: false, desktop: false };
+            }
+        }
+
+        function saveAlertPrefs() {
+            try { localStorage.setItem('sv_temproom_alerts', JSON.stringify(alertPrefs)); } catch {}
+        }
+
+        function syncAlertUI() {
+            const s = document.getElementById('toggle-sound');
+            const b = document.getElementById('toggle-bg-only');
+            const d = document.getElementById('toggle-desktop');
+            const bellOn = document.getElementById('icon-bell-on');
+            const bellOff = document.getElementById('icon-bell-off');
+            if (s) s.checked = alertPrefs.sound;
+            if (b) b.checked = alertPrefs.bgOnly;
+            if (d) d.checked = alertPrefs.desktop && ('Notification' in window) && Notification.permission === 'granted';
+            if (bellOn && bellOff) {
+                bellOn.classList.toggle('hidden', !alertPrefs.sound);
+                bellOff.classList.toggle('hidden', alertPrefs.sound);
+            }
+        }
+
+        function unlockAudio() {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playDing(force = false) {
+            if (!force && !alertPrefs.sound) return;
+            unlockAudio();
+            if (!audioCtx) return;
+
+            try {
+                const now = audioCtx.currentTime;
+                const gain = audioCtx.createGain();
+                gain.connect(audioCtx.destination);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.exponentialRampToValueAtTime(0.11, now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+
+                const osc1 = audioCtx.createOscillator();
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(880, now); // A5
+                osc1.frequency.setValueAtTime(1318.5, now + 0.07); // E6 soft chime
+                osc1.connect(gain);
+                osc1.start(now);
+                osc1.stop(now + 0.3);
+            } catch {}
+        }
+
+        window.toggleAlertsMenu = () => {
+            unlockAudio();
+            document.getElementById('alerts-popover')?.classList.toggle('hidden');
+        };
+
+        window.testDing = () => {
+            playDing(true);
+            showToast('Ding!', 'info');
+        };
+
+        window.updateAlertPrefs = () => {
+            alertPrefs.sound = Boolean(document.getElementById('toggle-sound')?.checked);
+            alertPrefs.bgOnly = Boolean(document.getElementById('toggle-bg-only')?.checked);
+            saveAlertPrefs();
+            syncAlertUI();
+        };
+
+        window.toggleDesktopAlerts = async (checkbox) => {
+            if (!('Notification' in window)) {
+                checkbox.checked = false;
+                showToast('Desktop notifications not supported in this browser.', 'error');
+                return;
+            }
+            if (checkbox.checked) {
+                if (Notification.permission === 'default') {
+                    const perm = await Notification.requestPermission();
+                    if (perm !== 'granted') {
+                        checkbox.checked = false;
+                        alertPrefs.desktop = false;
+                        saveAlertPrefs();
+                        showToast('Notification permission denied.', 'error');
+                        return;
+                    }
+                } else if (Notification.permission === 'denied') {
+                    checkbox.checked = false;
+                    alertPrefs.desktop = false;
+                    saveAlertPrefs();
+                    showToast('Notifications blocked in browser settings.', 'error');
+                    return;
+                }
+                alertPrefs.desktop = true;
+                showToast('Desktop notifications enabled.', 'success');
+            } else {
+                alertPrefs.desktop = false;
+            }
+            saveAlertPrefs();
+            syncAlertUI();
+        };
+
+        function notifyIncoming(sender, text) {
             if (document.hidden) {
                 state.unreadCount++;
                 document.title = `(${state.unreadCount}) TempRoom | SilenVault`;
             }
+
+            if (alertPrefs.sound && (!alertPrefs.bgOnly || document.hidden)) {
+                playDing(false);
+            }
+
+            if (alertPrefs.desktop && document.hidden && ('Notification' in window) && Notification.permission === 'granted') {
+                try {
+                    const n = new Notification(`${sender} — TempRoom`, {
+                        body: String(text ?? '').slice(0, 100),
+                        tag: 'temproom-msg'
+                    });
+                    setTimeout(() => n.close(), 4000);
+                } catch {}
+            }
         }
+
         document.addEventListener('visibilitychange', () => {
             if (!document.hidden && state.unreadCount > 0) {
                 state.unreadCount = 0;
                 document.title = 'TempRoom | Ephemeral P2P Chat & File Drop — SilenVault';
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('alerts-popover');
+            if (pop && !pop.classList.contains('hidden') && !e.target.closest('#btn-alerts') && !e.target.closest('#alerts-popover')) {
+                pop.classList.add('hidden');
             }
         });
 
@@ -1082,6 +1253,7 @@
         });
 
         document.addEventListener('DOMContentLoaded', () => {
+            syncAlertUI();
             const params = new URLSearchParams(window.location.search);
             const roomParam = params.get('room');
             const hashCode = window.location.hash.replace('#', '').trim();
