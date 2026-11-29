@@ -506,6 +506,62 @@
             return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
         }
 
+        const SESSION_KEY = 'sv_temproom_session';
+
+        function getStoredSession() {
+            try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
+        }
+
+        function saveSessionMeta() {
+            try {
+                const existing = getStoredSession();
+                const messages = (existing && existing.roomTitle === state.roomTitle && existing.roomCode === state.roomCode)
+                    ? (existing.messages || [])
+                    : [];
+                sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+                    myName: state.myName,
+                    roomTitle: state.roomTitle,
+                    roomCode: state.roomCode,
+                    isCreator: state.isCreator,
+                    messages
+                }));
+            } catch {}
+        }
+
+        function persistSessionMessage(msg) {
+            try {
+                const s = getStoredSession();
+                if (!s) return;
+                s.messages = s.messages || [];
+                s.messages.push(msg);
+                if (s.messages.length > 200) s.messages.shift();
+                sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+            } catch {}
+        }
+
+        function clearSessionStorage() {
+            try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+        }
+
+        async function connectToRoom(title, code) {
+            const roomHash = await deriveRoomId(title, code);
+            state.room = joinRoom({
+                appId: 'silenvault-temproom-v1',
+                password: code,
+                relayUrls: RELIABLE_MQTT_RELAYS,
+                relayRedundancy: 1,
+                rtcConfig: RTC_CONFIG
+            }, roomHash);
+
+            setupChannels();
+            clearInterval(state.keepaliveTimer);
+            state.keepaliveTimer = setInterval(() => {
+                if (state.room && state.peers.size > 0) {
+                    try { sendSys({ type: 'ping' }); } catch {}
+                }
+            }, KEEPALIVE_INTERVAL_MS);
+        }
+
         window.enterRoom = async (e) => {
             e.preventDefault();
             unlockAudio();
@@ -530,34 +586,19 @@
             setStatus('connecting', state.isCreator ? 'Opening...' : 'Verifying...');
             setLobbyBusy(true, state.isCreator ? 'Opening Room...' : 'Verifying Room...');
 
-            const roomHash = await deriveRoomId(title, code);
-
             try {
-                state.room = joinRoom({
-                    appId: 'silenvault-temproom-v1',
-                    password: code,
-                    relayUrls: RELIABLE_MQTT_RELAYS,
-                    relayRedundancy: 1,
-                    rtcConfig: RTC_CONFIG
-                }, roomHash);
-
-                setupChannels();
-                clearInterval(state.keepaliveTimer);
-                state.keepaliveTimer = setInterval(() => {
-                    if (state.room && state.peers.size > 0) {
-                        try { sendSys({ type: 'ping' }); } catch {}
-                    }
-                }, KEEPALIVE_INTERVAL_MS);
+                await connectToRoom(title, code);
 
                 if (state.isCreator) {
                     setLobbyBusy(false, 'Create & Open Room');
+                    saveSessionMeta();
                     switchToRoomView();
                     setStatus('ready', 'Active');
                     showToast('Room created. Waiting for peers.', 'success');
                 } else {
-                    // Joiner MUST verify an active room exists before entering
                     const verified = await waitForActiveRoom();
                     if (!verified) {
+                        clearInterval(state.keepaliveTimer);
                         try { state.room?.leave(); } catch {}
                         state.room = null;
                         state.peers.clear();
@@ -568,12 +609,14 @@
                         return;
                     }
                     setLobbyBusy(false, 'Join Room');
+                    saveSessionMeta();
                     switchToRoomView();
                     setStatus('ready', 'Active');
                     showToast('Joined active room.', 'success');
                 }
             } catch (err) {
                 console.error(err);
+                clearInterval(state.keepaliveTimer);
                 try { state.room?.leave(); } catch {}
                 state.room = null;
                 setLobbyBusy(false, state.isCreator ? 'Create & Open Room' : 'Join Room');
@@ -873,10 +916,14 @@
             }
         };
 
-        function appendMessage({ id, sender, text, self, time, replyTo }) {
+        function appendMessage({ id, sender, text, self, time, replyTo }, save = true) {
             document.getElementById('empty-state')?.remove();
             const feed = document.getElementById('chat-feed');
             const wasNearBottom = isNearBottom();
+
+            if (save) {
+                persistSessionMessage({ id, sender, text, self, time, replyTo });
+            }
 
             const wrap = document.createElement('div');
             wrap.id = `msg-${id}`;
@@ -1032,6 +1079,7 @@
         window.leaveRoom = () => executeLocalWipe('You left the room.');
 
         function executeLocalWipe(reason) {
+            clearSessionStorage();
             clearInterval(state.keepaliveTimer);
             state.keepaliveTimer = null;
             state.leaveTimers.forEach(t => clearTimeout(t));
@@ -1290,13 +1338,34 @@
             state.objectUrls.forEach(u => URL.revokeObjectURL(u));
         });
 
-        document.addEventListener('DOMContentLoaded', () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             syncAlertUI();
+            const stored = getStoredSession();
             const params = new URLSearchParams(window.location.search);
             const roomParam = params.get('room');
             const hashCode = window.location.hash.replace('#', '').trim();
 
-            if (roomParam && /^[A-Za-z0-9]{6}$/.test(hashCode)) {
+            if (stored && stored.roomTitle && stored.roomCode && stored.myName) {
+                // Auto-restore per-tab session on refresh / reopened tab
+                state.myName = stored.myName;
+                state.roomTitle = stored.roomTitle;
+                state.roomCode = stored.roomCode;
+                state.isCreator = Boolean(stored.isCreator);
+                state.roomVerified = true;
+
+                switchToRoomView();
+                setStatus('connecting', 'Reconnecting...');
+                if (Array.isArray(stored.messages) && stored.messages.length > 0) {
+                    stored.messages.forEach(m => appendMessage(m, false));
+                    appendSystemNotice('Session restored after reload.');
+                }
+                try {
+                    await connectToRoom(state.roomTitle, state.roomCode);
+                    setStatus('ready', 'Active');
+                } catch {
+                    setStatus('error', 'Reconnect failed');
+                }
+            } else if (roomParam && /^[A-Za-z0-9]{6}$/.test(hashCode)) {
                 window.setLobbyMode('join', true);
                 document.getElementById('input-room').value = roomParam;
                 document.getElementById('input-code').value = hashCode;
