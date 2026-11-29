@@ -47,6 +47,13 @@ const silenVaultTools = [
         iconPath: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />`
     },
     {
+        category: "business", id: "profit_calculator",
+        title: "Profit Margin & Markup Engine", desc: "Advanced retail & wholesale margin, markup, and break-even calculator with PDF exports.",
+        link: "tools/profit_calculator", tag: "Finance",
+        iconColors: "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 group-hover:bg-emerald-400 group-hover:text-[#020617] group-hover:border-transparent transition-all",
+        iconPath: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />`
+    },
+    {
         category: "business", id: "qr_generator",
         title: "QR Code Studio", desc: "Design SVG & PNG QR Codes for Wi-Fi, vCards, and Crypto. Inject custom logos for free.",
         link: "tools/qr_generator", tag: "Utility",
@@ -64,6 +71,15 @@ const silenVaultTools = [
         tag: "Education",
         iconColors: "bg-amber-500/10 text-amber-400 border border-amber-500/20 group-hover:bg-amber-400 group-hover:text-[#020617] group-hover:border-transparent transition-all",
         iconPath: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477-4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />`
+    },
+    {
+        category: "dev", id: "temp_chat",
+        title: "TempRoom (Ephemeral Chat)",
+        desc: "Instant P2P chatroom & file drop using a Room Title and 6-digit code. Share images, PDFs, and files in RAM with creator vaporize control.",
+        iconColors: "bg-blue-500/10 text-blue-400 border border-blue-500/20 group-hover:bg-blue-400 group-hover:text-[#020617] group-hover:border-transparent transition-all",
+        link: "tools/temp_chat",
+        iconPath: `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />`,
+        tag: "NEW"
     },
     {
         category: "dev",
