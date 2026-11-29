@@ -400,12 +400,19 @@
         import { joinRoom } from 'https://esm.sh/trystero@0.21.4/mqtt';
 
         const CHUNK_SIZE = 64 * 1024; // 64KB raw binary chunks
-        const JOIN_VERIFY_TIMEOUT_MS = 5500;
+        const JOIN_VERIFY_TIMEOUT_MS = 6000;
+        const KEEPALIVE_INTERVAL_MS = 15000;
         const RELIABLE_MQTT_RELAYS = [
             'wss://broker.hivemq.com:8884/mqtt',
-            'wss://broker.emqx.io:8084/mqtt',
-            'wss://test.mosquitto.org:8081/mqtt'
+            'wss://broker.emqx.io:8084/mqtt'
         ];
+        const RTC_CONFIG = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+        };
 
         const state = {
             mode: 'create',
@@ -416,7 +423,9 @@
             roomCode: '',
             room: null,
             roomVerified: false,
-            peers: new Map(), // peerId -> { name }
+            peers: new Map(), // peerId -> { name, identified }
+            leaveTimers: new Map(), // name -> timeoutId
+            keepaliveTimer: null,
             incomingFiles: new Map(), // fileId -> { meta, peerId, chunks, received }
             objectUrls: [],
             typingPeers: new Set(),
@@ -527,10 +536,18 @@
                 state.room = joinRoom({
                     appId: 'silenvault-temproom-v1',
                     password: code,
-                    relayUrls: RELIABLE_MQTT_RELAYS
+                    relayUrls: RELIABLE_MQTT_RELAYS,
+                    relayRedundancy: 1,
+                    rtcConfig: RTC_CONFIG
                 }, roomHash);
 
                 setupChannels();
+                clearInterval(state.keepaliveTimer);
+                state.keepaliveTimer = setInterval(() => {
+                    if (state.room && state.peers.size > 0) {
+                        try { sendSys({ type: 'ping' }); } catch {}
+                    }
+                }, KEEPALIVE_INTERVAL_MS);
 
                 if (state.isCreator) {
                     setLobbyBusy(false, 'Create & Open Room');
@@ -594,17 +611,28 @@
             [sendSys, getSys] = state.room.makeAction('sys');
 
             state.room.onPeerJoin((peerId) => {
-                state.peers.set(peerId, { name: `Peer-${peerId.slice(0, 4)}` });
-                // Send hello + active room acknowledgement if creator/verified
+                state.peers.set(peerId, { name: `Peer-${peerId.slice(0, 4)}`, identified: false });
                 sendSys({ type: 'hello', name: state.myName, active: state.roomVerified }, peerId);
                 updatePeerUI();
             });
 
             state.room.onPeerLeave((peerId) => {
                 const peer = state.peers.get(peerId);
-                if (peer && state.roomVerified) appendSystemNotice(`${peer.name} left.`);
                 state.peers.delete(peerId);
                 state.typingPeers.delete(peerId);
+
+                if (peer?.identified && state.roomVerified) {
+                    const pName = peer.name;
+                    // Debounce leave notice by 2.5s so brief WebRTC reconnects don't spam chat
+                    clearTimeout(state.leaveTimers.get(pName));
+                    state.leaveTimers.set(pName, setTimeout(() => {
+                        state.leaveTimers.delete(pName);
+                        const stillHere = Array.from(state.peers.values()).some(p => p.identified && p.name === pName);
+                        if (!stillHere && state.roomVerified) {
+                            appendSystemNotice(`${pName} left.`);
+                        }
+                    }, 2500));
+                }
 
                 for (const [fId, entry] of state.incomingFiles.entries()) {
                     if (entry.peerId === peerId) {
@@ -619,18 +647,24 @@
             });
 
             getSys((data, peerId) => {
-                if (!data) return;
+                if (!data || data.type === 'ping') return;
                 if (data.type === 'hello') {
-                    // Only an active/verified host or participant confirms room existence
                     if (data.active && !state.roomVerified) {
                         resolveVerification(true);
                     }
+                    const pName = data.name ?? 'Participant';
                     const existing = state.peers.get(peerId);
-                    const isNew = !existing || existing.name.startsWith('Peer-');
-                    state.peers.set(peerId, { name: data.name ?? 'Participant' });
+                    const wasIdentified = existing?.identified === true;
+                    state.peers.set(peerId, { name: pName, identified: true });
                     updatePeerUI();
-                    if (isNew && state.roomVerified) {
-                        appendSystemNotice(`${data.name ?? 'Participant'} joined.`);
+
+                    // Cancel any pending leave timer if this peer reconnected within 2.5s
+                    const pendingLeave = state.leaveTimers.get(pName);
+                    if (pendingLeave) {
+                        clearTimeout(pendingLeave);
+                        state.leaveTimers.delete(pName);
+                    } else if (!wasIdentified && state.roomVerified) {
+                        appendSystemNotice(`${pName} joined.`);
                     }
                 } else if (data.type === 'typing') {
                     if (data.active) state.typingPeers.add(peerId);
@@ -998,6 +1032,10 @@
         window.leaveRoom = () => executeLocalWipe('You left the room.');
 
         function executeLocalWipe(reason) {
+            clearInterval(state.keepaliveTimer);
+            state.keepaliveTimer = null;
+            state.leaveTimers.forEach(t => clearTimeout(t));
+            state.leaveTimers.clear();
             try { state.room?.leave(); } catch {}
             state.room = null;
             state.roomVerified = false;
