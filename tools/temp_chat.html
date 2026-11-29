@@ -406,8 +406,7 @@
         const JOIN_VERIFY_TIMEOUT_MS = 6000;
         const KEEPALIVE_INTERVAL_MS = 15000;
         const RELIABLE_MQTT_RELAYS = [
-            'wss://broker.hivemq.com:8884/mqtt',
-            'wss://broker.emqx.io:8084/mqtt'
+            'wss://broker.hivemq.com:8884/mqtt'
         ];
         const RTC_CONFIG = {
             iceServers: [
@@ -421,13 +420,14 @@
             mode: 'create',
             isCreator: false,
             isConnecting: false,
+            sessionToken: '',
             myName: '',
             roomTitle: '',
             roomCode: '',
             room: null,
             roomVerified: false,
-            peers: new Map(), // peerId -> { name, identified }
-            leaveTimers: new Map(), // name -> timeoutId
+            peers: new Map(), // peerId -> { name, identified, token }
+            leaveTimers: new Map(), // tokenOrName -> timeoutId
             keepaliveTimer: null,
             incomingFiles: new Map(), // fileId -> { meta, peerId, chunks, received }
             stagedFiles: [], // { id, file, previewUrl }
@@ -513,6 +513,75 @@
         }
 
         const SESSION_KEY = 'sv_temproom_session';
+        const IDB_NAME = 'sv_temproom_db';
+        const IDB_STORE = 'files';
+
+        function openMediaDb() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+                const req = indexedDB.open(IDB_NAME, 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(IDB_STORE)) {
+                        const store = db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+                        store.createIndex('sessionToken', 'sessionToken', { unique: false });
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function idbSaveFile(record) {
+            try {
+                const db = await openMediaDb();
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                tx.objectStore(IDB_STORE).put(record);
+                await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+                db.close();
+            } catch {}
+        }
+
+        async function idbLoadFiles(sessionToken) {
+            if (!sessionToken) return [];
+            try {
+                const db = await openMediaDb();
+                const tx = db.transaction(IDB_STORE, 'readonly');
+                const idx = tx.objectStore(IDB_STORE).index('sessionToken');
+                const req = idx.getAll(sessionToken);
+                const rows = await new Promise((res, rej) => { req.onsuccess = () => res(req.result || []); req.onerror = rej; });
+                db.close();
+                return rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            } catch {
+                return [];
+            }
+        }
+
+        async function idbDeleteFile(id) {
+            try {
+                const db = await openMediaDb();
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                tx.objectStore(IDB_STORE).delete(id);
+                await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+                db.close();
+            } catch {}
+        }
+
+        async function idbClearSessionFiles(sessionToken) {
+            if (!sessionToken) return;
+            try {
+                const db = await openMediaDb();
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                const store = tx.objectStore(IDB_STORE);
+                const idx = store.index('sessionToken');
+                const req = idx.getAllKeys(sessionToken);
+                req.onsuccess = () => {
+                    (req.result || []).forEach(k => store.delete(k));
+                };
+                await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = rej; });
+                db.close();
+            } catch {}
+        }
 
         function getStoredSession() {
             try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
@@ -521,10 +590,11 @@
         function saveSessionMeta() {
             try {
                 const existing = getStoredSession();
-                const messages = (existing && existing.roomTitle === state.roomTitle && existing.roomCode === state.roomCode)
+                const messages = (existing && existing.sessionToken === state.sessionToken)
                     ? (existing.messages || [])
                     : [];
                 sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+                    sessionToken: state.sessionToken,
                     myName: state.myName,
                     roomTitle: state.roomTitle,
                     roomCode: state.roomCode,
@@ -546,7 +616,9 @@
         }
 
         function clearSessionStorage() {
+            const tok = state.sessionToken || getStoredSession()?.sessionToken;
             try { sessionStorage.removeItem(SESSION_KEY); } catch {}
+            if (tok) idbClearSessionFiles(tok);
         }
 
         async function connectToRoom(title, code) {
@@ -583,6 +655,7 @@
                 return;
             }
 
+            state.sessionToken = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
             state.myName = name;
             state.roomTitle = title;
             state.roomCode = code;
@@ -660,8 +733,8 @@
             [sendSys, getSys] = state.room.makeAction('sys');
 
             state.room.onPeerJoin((peerId) => {
-                state.peers.set(peerId, { name: `Peer-${peerId.slice(0, 4)}`, identified: false });
-                sendSys({ type: 'hello', name: state.myName, active: state.roomVerified }, peerId);
+                state.peers.set(peerId, { name: `Peer-${peerId.slice(0, 4)}`, identified: false, token: null });
+                sendSys({ type: 'hello', name: state.myName, active: state.roomVerified, token: state.sessionToken }, peerId);
                 updatePeerUI();
             });
 
@@ -672,11 +745,11 @@
 
                 if (peer?.identified && state.roomVerified) {
                     const pName = peer.name;
-                    // Debounce leave notice by 2.5s so brief WebRTC reconnects don't spam chat
-                    clearTimeout(state.leaveTimers.get(pName));
-                    state.leaveTimers.set(pName, setTimeout(() => {
-                        state.leaveTimers.delete(pName);
-                        const stillHere = Array.from(state.peers.values()).some(p => p.identified && p.name === pName);
+                    const key = peer.token || pName;
+                    clearTimeout(state.leaveTimers.get(key));
+                    state.leaveTimers.set(key, setTimeout(() => {
+                        state.leaveTimers.delete(key);
+                        const stillHere = Array.from(state.peers.values()).some(p => p.identified && (p.token ? p.token === peer.token : p.name === pName));
                         if (!stillHere && state.roomVerified) {
                             appendSystemNotice(`${pName} left.`);
                         }
@@ -702,16 +775,28 @@
                         resolveVerification(true);
                     }
                     const pName = data.name ?? 'Participant';
+                    const pToken = data.token ?? null;
+
+                    // Deduplicate stale peerId entries with the same sessionToken (e.g. after refresh)
+                    if (pToken) {
+                        for (const [oldId, oldPeer] of state.peers.entries()) {
+                            if (oldId !== peerId && oldPeer.token === pToken) {
+                                state.peers.delete(oldId);
+                                state.typingPeers.delete(oldId);
+                            }
+                        }
+                    }
+
                     const existing = state.peers.get(peerId);
                     const wasIdentified = existing?.identified === true;
-                    state.peers.set(peerId, { name: pName, identified: true });
+                    state.peers.set(peerId, { name: pName, identified: true, token: pToken });
                     updatePeerUI();
 
-                    // Cancel any pending leave timer if this peer reconnected within 2.5s
-                    const pendingLeave = state.leaveTimers.get(pName);
+                    const key = pToken || pName;
+                    const pendingLeave = state.leaveTimers.get(key);
                     if (pendingLeave) {
                         clearTimeout(pendingLeave);
-                        state.leaveTimers.delete(pName);
+                        state.leaveTimers.delete(key);
                     } else if (!wasIdentified && state.roomVerified) {
                         appendSystemNotice(`${pName} joined.`);
                     }
@@ -783,7 +868,7 @@
                         if (status) status.textContent = `Size mismatch (${blob.size}/${entry.meta.size} B)`;
                         showToast(`File "${entry.meta.name}" failed integrity check.`, 'error');
                     } else {
-                        finalizeFileBubble(meta.id, blob, entry.meta);
+                        finalizeFileBubble(meta.id, blob, entry.meta, true, false);
                         notifyIncoming(entry.meta.sender, `📎 ${entry.meta.name}`);
                     }
                     state.incomingFiles.delete(meta.id);
@@ -981,6 +1066,8 @@
                     sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
                 }
             } catch {}
+
+            idbDeleteFile(id);
         }
 
         async function sendFiles(fileList) {
@@ -1034,7 +1121,7 @@
                     }
 
                     if (!cancelled) {
-                        finalizeFileBubble(fileId, file, meta);
+                        finalizeFileBubble(fileId, file, meta, true, true);
                     }
                 }
             } catch (err) {
@@ -1144,7 +1231,21 @@
             if (bar) bar.style.width = `${pct}%`;
         }
 
-        function finalizeFileBubble(id, blob, meta) {
+        function finalizeFileBubble(id, blob, meta, save = true, self = true) {
+            if (save && state.sessionToken) {
+                idbSaveFile({
+                    id,
+                    sessionToken: state.sessionToken,
+                    sender: meta.sender,
+                    name: meta.name,
+                    size: meta.size,
+                    mime: meta.mime,
+                    self,
+                    blob,
+                    createdAt: Date.now()
+                });
+            }
+
             const url = URL.createObjectURL(blob);
             state.objectUrls.push(url);
             state.fileUrls.set(id, url);
@@ -1491,6 +1592,7 @@
 
             if (stored && stored.roomTitle && stored.roomCode && stored.myName) {
                 // Auto-restore per-tab session on refresh / reopened tab
+                state.sessionToken = stored.sessionToken || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`);
                 state.myName = stored.myName;
                 state.roomTitle = stored.roomTitle;
                 state.roomCode = stored.roomCode;
@@ -1499,10 +1601,20 @@
 
                 switchToRoomView();
                 setStatus('connecting', 'Reconnecting...');
-                if (Array.isArray(stored.messages) && stored.messages.length > 0) {
-                    stored.messages.forEach(m => appendMessage(m, false));
+
+                const savedMsgs = Array.isArray(stored.messages) ? stored.messages : [];
+                const savedFiles = await idbLoadFiles(state.sessionToken);
+
+                savedMsgs.forEach(m => appendMessage(m, false));
+                savedFiles.forEach(f => {
+                    createFileBubble(f.id, f.sender, f.name, f.size, f.mime, Boolean(f.self));
+                    finalizeFileBubble(f.id, f.blob, f, false, Boolean(f.self));
+                });
+
+                if (savedMsgs.length > 0 || savedFiles.length > 0) {
                     appendSystemNotice('Session restored after reload.');
                 }
+
                 try {
                     await connectToRoom(state.roomTitle, state.roomCode);
                     setStatus('ready', 'Active');
