@@ -121,7 +121,7 @@
 </head>
 <body class="flex flex-col min-h-screen">
 
-    <!-- SVG Gooey Filter Definition (Zero-overhead, crisp text separation) -->
+    <!-- SVG Gooey Filter Definition -->
     <svg class="hidden" aria-hidden="true">
         <defs>
             <filter id="sv-gooey-filter">
@@ -148,16 +148,16 @@
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-white">Vaporize TempRoom?</h3>
-                    <p class="text-xs text-slate-400">Creator Authority Action</p>
+                    <h3 class="text-base font-bold text-white">Vaporize Room?</h3>
+                    <p class="text-xs text-slate-400">This clears the session for all participants.</p>
                 </div>
             </div>
             <p class="text-sm text-slate-300 leading-relaxed mb-6">
-                This will immediately erase all messages, images, and shared files from RAM for <strong>you and every connected participant</strong>, and terminate the room. This cannot be undone.
+                All messages, images, and shared files will be erased from memory for everyone in this room. This cannot be undone.
             </p>
             <div class="flex justify-end gap-3">
                 <button onclick="closeVaporizeModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 transition-colors">Cancel</button>
-                <button onclick="confirmVaporize()" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 transition-colors shadow-lg shadow-rose-900/30">Vaporize Now</button>
+                <button id="btn-confirm-vaporize" onclick="confirmVaporize()" class="px-4 py-2 rounded-lg text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 transition-colors shadow-lg shadow-rose-900/30">Vaporize Now</button>
             </div>
         </div>
     </div>
@@ -166,14 +166,10 @@
 
     <main class="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-6 md:py-10 flex flex-col">
 
-        <!-- Top Workspace Header (Calm, understated, blends in) -->
+        <!-- Clean Workspace Header -->
         <div class="flex flex-wrap items-center justify-between gap-4 mb-5 select-none">
             <div>
-                <div class="flex items-center gap-2.5">
-                    <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">TempRoom</h1>
-                    <span class="px-2 py-0.5 text-[10px] mono font-semibold uppercase tracking-wider rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">Ephemeral P2P</span>
-                </div>
-                <p class="text-xs text-slate-400 mt-0.5">Direct browser-to-browser workspace. Zero server storage.</p>
+                <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">TempRoom</h1>
             </div>
 
             <div class="flex items-center gap-3">
@@ -183,7 +179,7 @@
                     <div id="status-orbs" class="hidden thinking-orbs" aria-hidden="true">
                         <span class="thinking-orb"></span><span class="thinking-orb"></span><span class="thinking-orb"></span>
                     </div>
-                    <span id="status-label" class="mono text-[11px] font-medium">Standby</span>
+                    <span id="status-label" class="mono text-[11px] font-medium">Idle</span>
                 </div>
 
                 <!-- Privacy Blur Toggle -->
@@ -195,26 +191,25 @@
 
         <!-- VIEW 1: Lobby / Join or Create Room -->
         <section id="lobby-view" class="workspace-panel p-6 sm:p-8 max-w-xl w-full mx-auto my-6 select-none">
-            <!-- Mode Switcher -->
             <div class="grid grid-cols-2 gap-2 p-1 bg-slate-950/90 rounded-xl border border-slate-800 mb-6">
-                <button id="tab-create" onclick="setLobbyMode('create')" class="py-2.5 text-xs font-semibold rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30 transition-all">
-                    Create TempRoom
+                <button id="tab-create" type="button" onclick="setLobbyMode('create')" class="py-2.5 text-xs font-semibold rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30 transition-all">
+                    Create Room
                 </button>
-                <button id="tab-join" onclick="setLobbyMode('join')" class="py-2.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white border border-transparent transition-all">
-                    Join Existing Room
+                <button id="tab-join" type="button" onclick="setLobbyMode('join')" class="py-2.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white border border-transparent transition-all">
+                    Join Room
                 </button>
             </div>
 
             <form id="lobby-form" onsubmit="enterRoom(event)" class="space-y-4">
                 <div>
-                    <label for="input-name" class="block text-xs font-semibold text-slate-300 mb-1.5">Your Display Name</label>
-                    <input type="text" id="input-name" required maxlength="24" placeholder="e.g., Alex or Reviewer-1"
+                    <label for="input-name" class="block text-xs font-semibold text-slate-300 mb-1.5">Display Name</label>
+                    <input type="text" id="input-name" required maxlength="24" placeholder="Enter your name"
                            class="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors">
                 </div>
 
                 <div>
-                    <label for="input-room" class="block text-xs font-semibold text-slate-300 mb-1.5">Room Title</label>
-                    <input type="text" id="input-room" required maxlength="40" placeholder="e.g., Design-Sync or Quick-Drop"
+                    <label for="input-room" class="block text-xs font-semibold text-slate-300 mb-1.5">Room Title <span class="text-slate-500 font-normal">(Case-sensitive)</span></label>
+                    <input type="text" id="input-room" required maxlength="40" placeholder="Enter room title"
                            class="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors">
                 </div>
 
@@ -222,12 +217,11 @@
                     <div class="flex items-center justify-between mb-1.5">
                         <label for="input-code" class="block text-xs font-semibold text-slate-300">6-Digit Access Code</label>
                         <button type="button" id="btn-gen-code" onclick="generatePin()" class="text-[11px] mono text-blue-400 hover:text-blue-300 transition-colors">
-                            Generate Random Code
+                            Generate Code
                         </button>
                     </div>
-                    <input type="text" id="input-code" required pattern="[A-Za-z0-9]{6}" maxlength="6" placeholder="6-digit code (e.g., 482910)"
+                    <input type="text" id="input-code" required pattern="[A-Za-z0-9]{6}" maxlength="6" placeholder="Enter 6-digit code"
                            class="w-full bg-slate-950/80 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white mono tracking-[0.25em] placeholder:tracking-normal placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors">
-                    <p class="text-[11px] text-slate-500 mt-1.5">Only peers with both the exact Room Title and 6-digit code can connect.</p>
                 </div>
 
                 <button type="submit" id="btn-enter-room" class="w-full mt-2 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition-all shadow-lg shadow-blue-900/25 flex items-center justify-center gap-2">
@@ -243,16 +237,12 @@
             <!-- Room Toolbar -->
             <div class="px-4 py-3 bg-slate-900/90 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-3 shrink-0 select-none">
                 <div class="flex items-center gap-3 min-w-0">
-                    <!-- Gooey Presence Indicator -->
-                    <div class="gooey-stage px-1" title="Connected Peers">
+                    <div class="gooey-stage px-1" title="Connection">
                         <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block gooey-dot"></span>
                         <span id="gooey-peer-dot" class="w-3 h-3 rounded-full bg-blue-500 inline-block -ml-1.5 opacity-0 scale-0 gooey-dot"></span>
                     </div>
                     <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                            <h2 id="active-room-title" class="text-sm font-bold text-white truncate">Room</h2>
-                            <span id="creator-badge" class="hidden px-1.5 py-0.5 text-[10px] mono rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">Creator</span>
-                        </div>
+                        <h2 id="active-room-title" class="text-sm font-bold text-white truncate">Room</h2>
                         <p class="text-[11px] text-slate-400 mono truncate">
                             Code: <span id="active-room-code" class="text-slate-200">------</span> &bull; <span id="peer-count-text">Waiting for peers...</span>
                         </p>
@@ -261,33 +251,27 @@
 
                 <!-- Room Actions -->
                 <div class="flex items-center gap-2">
-                    <button onclick="copyInviteLink()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1.5">
+                    <button type="button" onclick="copyInviteLink()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                         <span class="hidden sm:inline">Copy Invite</span>
                     </button>
 
-                    <button id="btn-vaporize" onclick="openVaporizeModal()" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-semibold border border-rose-800/60 transition-colors flex items-center gap-1.5">
+                    <button type="button" id="btn-vaporize" onclick="openVaporizeModal()" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-600 text-rose-300 hover:text-white text-xs font-semibold border border-rose-800/60 transition-colors flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                         <span>Vaporize</span>
                     </button>
 
-                    <button onclick="leaveRoom()" class="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700/80 transition-colors">
+                    <button type="button" onclick="leaveRoom()" class="px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700/80 transition-colors">
                         Leave
                     </button>
                 </div>
             </div>
 
-            <!-- Active Peers Strip -->
-            <div id="peers-strip" class="px-4 py-2 bg-slate-950/60 border-b border-slate-800/60 flex items-center gap-2 overflow-x-auto text-[11px] text-slate-400 shrink-0 select-none">
-                <span class="mono uppercase text-[10px] text-slate-500 shrink-0">Active:</span>
-                <div id="peers-list" class="flex items-center gap-2"></div>
-            </div>
-
             <!-- Messages Area (Supports Drag & Drop) -->
             <div id="chat-feed" class="flex-1 p-4 sm:p-6 overflow-y-auto custom-scrollbar space-y-4 flex flex-col relative">
                 <div class="text-center my-auto py-8 text-slate-500 text-xs select-none" id="empty-state">
-                    <p class="font-medium text-slate-400 mb-1">Channel initialized in browser memory</p>
-                    <p>Share the Room Title & 6-digit code, or click <strong>Copy Invite</strong>. Drag & drop images, PDFs, or files anywhere here.</p>
+                    <p class="font-medium text-slate-400 mb-1">Room ready</p>
+                    <p>Share the Room Title & 6-digit code, or click <strong>Copy Invite</strong>. Drag & drop images, PDFs, or files here.</p>
                 </div>
             </div>
 
@@ -296,19 +280,19 @@
                 <div class="thinking-orbs" aria-hidden="true">
                     <span class="thinking-orb"></span><span class="thinking-orb"></span><span class="thinking-orb"></span>
                 </div>
-                <span id="typing-text" class="text-[11px]">Someone is typing...</span>
+                <span id="typing-text" class="text-[11px]">Typing...</span>
             </div>
 
             <!-- Composer Bar -->
             <div class="p-3 sm:p-4 bg-slate-900/95 border-t border-slate-800 shrink-0">
                 <div class="flex items-end gap-2.5">
                     <input type="file" id="file-picker" class="hidden" multiple>
-                    <button type="button" onclick="document.getElementById('file-picker').click()" title="Attach Image, PDF, or File" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors shrink-0 select-none">
+                    <button type="button" id="btn-attach" onclick="document.getElementById('file-picker').click()" title="Attach Image, PDF, or File" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors shrink-0 select-none">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
                     </button>
-                    <textarea id="msg-input" rows="1" placeholder="Type a message or paste an image (Ctrl+V)..."
+                    <textarea id="msg-input" rows="1" placeholder="Write a message or paste an image..."
                               class="flex-1 min-h-[40px] max-h-[120px] bg-slate-950 border border-slate-700/80 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 resize-none custom-scrollbar leading-snug"></textarea>
-                    <button type="button" onclick="sendTextMessage()" class="h-10 px-4 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 select-none">
+                    <button type="button" id="btn-send" onclick="sendTextMessage()" class="h-10 px-4 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 select-none">
                         <span>Send</span>
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
                     </button>
@@ -334,18 +318,18 @@
             <div class="max-w-3xl">
                 <h2 class="text-xl sm:text-2xl font-bold text-white mb-3">How TempRoom Works Without Servers</h2>
                 <p class="text-sm text-slate-400 leading-relaxed">
-                    <strong>SilenVault TempRoom</strong> establishes direct, encrypted <strong>WebRTC DataChannels</strong> between participants using only a Room Title and a 6-digit access code. Unlike traditional messaging apps, no messages, images, or PDFs are ever uploaded to or stored on a backend database.
+                    <strong>SilenVault TempRoom</strong> establishes direct, encrypted <strong>WebRTC DataChannels</strong> between participants using only a case-sensitive Room Title and a 6-digit access code. No messages, images, or PDFs are ever uploaded to or stored on a backend database.
                 </p>
             </div>
 
             <div class="grid sm:grid-cols-3 gap-5">
                 <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
-                    <h3 class="text-sm font-bold text-white mb-2">1. Room Title + 6-Digit Code</h3>
-                    <p class="text-xs text-slate-400 leading-relaxed">Your browser hashes the Room Title and 6-digit PIN locally via SHA-256 to derive an opaque discovery channel. No accounts, emails, or manual SDP key exchanges required.</p>
+                    <h3 class="text-sm font-bold text-white mb-2">1. Case-Sensitive Room + PIN</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Your browser hashes the exact case-sensitive Room Title and 6-digit PIN locally via SHA-256 to derive an opaque discovery channel. No accounts or manual key exchanges required.</p>
                 </div>
                 <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
-                    <h3 class="text-sm font-bold text-white mb-2">2. Direct P2P Media & PDFs</h3>
-                    <p class="text-xs text-slate-400 leading-relaxed">Drop images, PDFs, or archives directly into the feed. Files are chunked in browser memory and streamed peer-to-peer with real-time progress indicators.</p>
+                    <h3 class="text-sm font-bold text-white mb-2">2. Direct Binary File Drop</h3>
+                    <p class="text-xs text-slate-400 leading-relaxed">Drop images, PDFs, or archives directly into the feed. Files are streamed as raw binary chunks over WebRTC DataChannels with instant inline previews and integrity checks.</p>
                 </div>
                 <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
                     <h3 class="text-sm font-bold text-white mb-2">3. Creator Vaporize Control</h3>
@@ -362,7 +346,13 @@
     <script type="module">
         import { joinRoom } from 'https://esm.sh/trystero@0.21.4/mqtt';
 
-        const CHUNK_SIZE = 32 * 1024; // 32KB safe WebRTC chunk
+        const CHUNK_SIZE = 64 * 1024; // 64KB raw binary chunks for fast WebRTC streaming
+        const RELIABLE_MQTT_RELAYS = [
+            'wss://broker.hivemq.com:8884/mqtt',
+            'wss://broker.emqx.io:8084/mqtt',
+            'wss://test.mosquitto.org:8081/mqtt'
+        ];
+
         const state = {
             mode: 'create',
             isCreator: false,
@@ -371,12 +361,13 @@
             roomCode: '',
             room: null,
             peers: new Map(), // peerId -> { name }
-            incomingFiles: new Map(), // fileId -> { meta, chunks, received }
+            incomingFiles: new Map(), // fileId -> { meta, peerId, chunks, received }
             objectUrls: [],
             typingPeers: new Set(),
             typingTimeout: null,
             unreadCount: 0,
-            isBlurred: false
+            isBlurred: false,
+            sendingFiles: false
         };
 
         let sendChat, getChat;
@@ -384,24 +375,30 @@
         let sendChunk, getChunk;
         let sendSys, getSys;
 
-        // Expose UI handlers to window for inline onclicks
-        window.setLobbyMode = (mode) => {
+        window.setLobbyMode = (mode, preserveCode = false) => {
             state.mode = mode;
             const tabCreate = document.getElementById('tab-create');
             const tabJoin = document.getElementById('tab-join');
             const btnText = document.getElementById('btn-enter-text');
             const genBtn = document.getElementById('btn-gen-code');
+            const codeInput = document.getElementById('input-code');
 
             if (mode === 'create') {
                 tabCreate.className = 'py-2.5 text-xs font-semibold rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30 transition-all';
                 tabJoin.className = 'py-2.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white border border-transparent transition-all';
                 btnText.textContent = 'Create & Open Room';
                 genBtn.classList.remove('hidden');
+                if (!preserveCode && !codeInput.value) {
+                    window.generatePin();
+                }
             } else {
                 tabJoin.className = 'py-2.5 text-xs font-semibold rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30 transition-all';
                 tabCreate.className = 'py-2.5 text-xs font-semibold rounded-lg text-slate-400 hover:text-white border border-transparent transition-all';
                 btnText.textContent = 'Join Room';
                 genBtn.classList.add('hidden');
+                if (!preserveCode) {
+                    codeInput.value = '';
+                }
             }
         };
 
@@ -409,11 +406,13 @@
             const arr = new Uint32Array(1);
             crypto.getRandomValues(arr);
             const pin = String(100000 + (arr[0] % 900000));
-            document.getElementById('input-code').value = pin;
+            const codeInput = document.getElementById('input-code');
+            if (codeInput) codeInput.value = pin;
         };
 
+        // Case-sensitive Room Title + Code derivation
         async function deriveRoomId(title, code) {
-            const raw = `${title.trim().toLowerCase()}::${code.trim()}`;
+            const raw = `${title.trim()}::${code.trim()}`;
             const encoded = new TextEncoder().encode(raw);
             const hashBuf = await crypto.subtle.digest('SHA-256', encoded);
             return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
@@ -439,14 +438,19 @@
             const roomHash = await deriveRoomId(title, code);
 
             try {
-                state.room = joinRoom({ appId: 'silenvault-temproom-v1', password: code }, roomHash);
+                state.room = joinRoom({
+                    appId: 'silenvault-temproom-v1',
+                    password: code,
+                    relayUrls: RELIABLE_MQTT_RELAYS
+                }, roomHash);
+
                 setupChannels();
                 switchToRoomView();
-                setStatus('ready', 'Room Active');
-                showToast(state.isCreator ? 'TempRoom created. Waiting for peers.' : 'Joined TempRoom.', 'success');
+                setStatus('ready', 'Active');
+                showToast(state.isCreator ? 'Room created. Waiting for peers.' : 'Joined room.', 'success');
             } catch (err) {
                 console.error(err);
-                setStatus('error', 'Connection Failed');
+                setStatus('error', 'Failed');
                 showToast('Could not initialize WebRTC channel.', 'error');
             }
         };
@@ -458,16 +462,26 @@
             [sendSys, getSys] = state.room.makeAction('sys');
 
             state.room.onPeerJoin((peerId) => {
-                state.peers.set(peerId, { name: `Node-${peerId.slice(0, 4)}` });
+                state.peers.set(peerId, { name: `Peer-${peerId.slice(0, 4)}` });
                 sendSys({ type: 'hello', name: state.myName }, peerId);
                 updatePeerUI();
             });
 
             state.room.onPeerLeave((peerId) => {
                 const peer = state.peers.get(peerId);
-                if (peer) appendSystemNotice(`${peer.name} left the room.`);
+                if (peer) appendSystemNotice(`${peer.name} left.`);
                 state.peers.delete(peerId);
                 state.typingPeers.delete(peerId);
+
+                // Clean up any partial incoming file transfers from disconnected peer
+                for (const [fId, entry] of state.incomingFiles.entries()) {
+                    if (entry.peerId === peerId) {
+                        const status = document.getElementById(`fstatus-${fId}`);
+                        if (status) status.textContent = 'Transfer interrupted';
+                        state.incomingFiles.delete(fId);
+                    }
+                }
+
                 updateTypingUI();
                 updatePeerUI();
             });
@@ -476,10 +490,10 @@
                 if (!data) return;
                 if (data.type === 'hello') {
                     const existing = state.peers.get(peerId);
-                    const isNew = !existing || existing.name.startsWith('Node-');
-                    state.peers.set(peerId, { name: data.name ?? 'Guest' });
+                    const isNew = !existing || existing.name.startsWith('Peer-');
+                    state.peers.set(peerId, { name: data.name ?? 'Participant' });
                     updatePeerUI();
-                    if (isNew) appendSystemNotice(`${data.name ?? 'Guest'} joined the room.`);
+                    if (isNew) appendSystemNotice(`${data.name ?? 'Participant'} joined.`);
                 } else if (data.type === 'typing') {
                     if (data.active) state.typingPeers.add(peerId);
                     else state.typingPeers.delete(peerId);
@@ -491,15 +505,16 @@
 
             getChat((data, peerId) => {
                 if (!data?.text) return;
-                const senderName = state.peers.get(peerId)?.name ?? data.name ?? 'Peer';
+                const senderName = state.peers.get(peerId)?.name ?? data.name ?? 'Participant';
                 appendMessage({ sender: senderName, text: data.text, self: false, time: data.time });
                 notifyBackgroundTab();
             });
 
             getMeta((meta, peerId) => {
-                if (!meta?.id) return;
-                const senderName = state.peers.get(peerId)?.name ?? meta.sender ?? 'Peer';
+                if (!meta?.id || !meta.totalChunks) return;
+                const senderName = state.peers.get(peerId)?.name ?? meta.sender ?? 'Participant';
                 state.incomingFiles.set(meta.id, {
+                    peerId,
                     meta: { ...meta, sender: senderName },
                     chunks: new Array(meta.totalChunks),
                     received: 0
@@ -507,21 +522,37 @@
                 createFileBubble(meta.id, senderName, meta.name, meta.size, meta.mime, false);
             });
 
-            getChunk((payload) => {
-                if (!payload?.id) return;
-                const entry = state.incomingFiles.get(payload.id);
+            // Raw binary chunk handler (data = Uint8Array/ArrayBuffer, meta = { id, idx })
+            getChunk((bytes, peerId, meta) => {
+                if (!meta?.id || bytes == null) return;
+                const entry = state.incomingFiles.get(meta.id);
                 if (!entry) return;
-                entry.chunks[payload.idx] = payload.bytes;
-                entry.received++;
+
+                const chunk = bytes instanceof Uint8Array
+                    ? bytes
+                    : (bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : null);
+
+                if (!chunk) return;
+
+                if (entry.chunks[meta.idx] === undefined) {
+                    entry.chunks[meta.idx] = chunk;
+                    entry.received++;
+                }
 
                 const pct = Math.round((entry.received / entry.meta.totalChunks) * 100);
-                updateFileProgress(payload.id, pct);
+                updateFileProgress(meta.id, pct);
 
                 if (entry.received === entry.meta.totalChunks) {
                     const blob = new Blob(entry.chunks, { type: entry.meta.mime || 'application/octet-stream' });
-                    finalizeFileBubble(payload.id, blob, entry.meta);
-                    state.incomingFiles.delete(payload.id);
-                    notifyBackgroundTab();
+                    if (blob.size !== entry.meta.size) {
+                        const status = document.getElementById(`fstatus-${meta.id}`);
+                        if (status) status.textContent = `Size mismatch (${blob.size}/${entry.meta.size} B)`;
+                        showToast(`File "${entry.meta.name}" failed integrity check.`, 'error');
+                    } else {
+                        finalizeFileBubble(meta.id, blob, entry.meta);
+                        notifyBackgroundTab();
+                    }
+                    state.incomingFiles.delete(meta.id);
                 }
             });
         }
@@ -533,7 +564,6 @@
             document.getElementById('active-room-code').textContent = state.roomCode;
 
             if (state.isCreator) {
-                document.getElementById('creator-badge').classList.remove('hidden');
                 document.getElementById('btn-vaporize').classList.remove('hidden');
             }
             updatePeerUI();
@@ -543,20 +573,13 @@
             const count = state.peers.size;
             const countText = document.getElementById('peer-count-text');
             const gooeyDot = document.getElementById('gooey-peer-dot');
-            const list = document.getElementById('peers-list');
 
-            countText.textContent = count === 0 ? 'Waiting for peers...' : `${count + 1} active in room`;
+            countText.textContent = count === 0 ? 'Waiting for peers...' : `${count + 1} connected`;
             if (count > 0) {
                 gooeyDot.classList.remove('opacity-0', 'scale-0');
             } else {
                 gooeyDot.classList.add('opacity-0', 'scale-0');
             }
-
-            const badges = [`<span class="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30 font-medium">${escapeHtml(state.myName)} (You)</span>`];
-            state.peers.forEach((p) => {
-                badges.push(`<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 border border-slate-700">${escapeHtml(p.name)}</span>`);
-            });
-            list.innerHTML = badges.join('');
         }
 
         window.sendTextMessage = () => {
@@ -575,23 +598,49 @@
 
         async function sendFiles(fileList) {
             if (!state.room || !fileList?.length) return;
-            for (const file of fileList) {
-                const fileId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-                const buffer = await file.arrayBuffer();
-                const totalChunks = Math.max(1, Math.ceil(buffer.byteLength / CHUNK_SIZE));
+            if (state.peers.size === 0) {
+                showToast('Wait for at least one peer to connect before sending files.', 'error');
+                return;
+            }
+            if (state.sendingFiles) {
+                showToast('Please wait for the current file transfer to finish.', 'info');
+                return;
+            }
 
-                const meta = { id: fileId, name: file.name, size: file.size, mime: file.type, totalChunks, sender: state.myName };
-                sendMeta(meta);
-                createFileBubble(fileId, state.myName, file.name, file.size, file.type, true);
+            state.sendingFiles = true;
+            try {
+                for (const file of fileList) {
+                    const fileId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+                    const buffer = await file.arrayBuffer();
+                    const totalChunks = Math.max(1, Math.ceil(buffer.byteLength / CHUNK_SIZE));
 
-                for (let idx = 0; idx < totalChunks; idx++) {
-                    const slice = new Uint8Array(buffer.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE));
-                    sendChunk({ id: fileId, idx, bytes: slice });
-                    const pct = Math.round(((idx + 1) / totalChunks) * 100);
-                    updateFileProgress(fileId, pct);
+                    const meta = {
+                        id: fileId,
+                        name: file.name,
+                        size: file.size,
+                        mime: file.type || 'application/octet-stream',
+                        totalChunks,
+                        sender: state.myName
+                    };
+
+                    await sendMeta(meta);
+                    createFileBubble(fileId, state.myName, file.name, file.size, meta.mime, true);
+
+                    for (let idx = 0; idx < totalChunks; idx++) {
+                        const slice = new Uint8Array(buffer.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE));
+                        // Send raw binary Uint8Array as payload and { id, idx } as metadata
+                        await sendChunk(slice, null, { id: fileId, idx });
+                        const pct = Math.round(((idx + 1) / totalChunks) * 100);
+                        updateFileProgress(fileId, pct);
+                    }
+
+                    finalizeFileBubble(fileId, file, meta);
                 }
-
-                finalizeFileBubble(fileId, file, meta);
+            } catch (err) {
+                console.error(err);
+                showToast('File transfer failed.', 'error');
+            } finally {
+                state.sendingFiles = false;
             }
         }
 
@@ -670,20 +719,46 @@
             const preview = document.getElementById(`fpreview-${id}`);
             if (!preview) return;
             preview.classList.remove('hidden');
+            preview.innerHTML = '';
 
             if (meta.mime?.startsWith('image/')) {
-                preview.innerHTML = `
-                    <img src="${url}" alt="${escapeHtml(meta.name)}" class="media-preview mb-2" onclick="openLightbox('${url}')">
-                    <a href="${url}" download="${escapeHtml(meta.name)}" class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-400 hover:text-blue-300">Download Image &darr;</a>
-                `;
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = meta.name;
+                img.className = 'media-preview mb-2 block';
+                img.addEventListener('click', () => window.openLightbox(url));
+
+                const dl = document.createElement('a');
+                dl.href = url;
+                dl.download = meta.name;
+                dl.className = 'inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-400 hover:text-blue-300';
+                dl.textContent = 'Download Image ↓';
+
+                preview.appendChild(img);
+                preview.appendChild(dl);
             } else {
-                preview.innerHTML = `
-                    <div class="flex items-center gap-3">
-                        <a href="${url}" download="${escapeHtml(meta.name)}" class="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 text-[11px] font-semibold transition-colors">Download File</a>
-                        ${meta.mime === 'application/pdf' ? `<a href="${url}" target="_blank" class="text-[11px] text-slate-300 hover:text-white underline">Preview PDF</a>` : ''}
-                    </div>
-                `;
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-3';
+
+                const dl = document.createElement('a');
+                dl.href = url;
+                dl.download = meta.name;
+                dl.className = 'px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 text-[11px] font-semibold transition-colors';
+                dl.textContent = 'Download File';
+                row.appendChild(dl);
+
+                if (meta.mime === 'application/pdf') {
+                    const view = document.createElement('a');
+                    view.href = url;
+                    view.target = '_blank';
+                    view.className = 'text-[11px] text-slate-300 hover:text-white underline';
+                    view.textContent = 'Preview PDF';
+                    row.appendChild(view);
+                }
+
+                preview.appendChild(row);
             }
+
             const feed = document.getElementById('chat-feed');
             feed.scrollTop = feed.scrollHeight;
         }
@@ -692,14 +767,16 @@
         window.openVaporizeModal = () => document.getElementById('vaporize-modal')?.classList.remove('hidden');
         window.closeVaporizeModal = () => document.getElementById('vaporize-modal')?.classList.add('hidden');
 
-        window.confirmVaporize = () => {
+        window.confirmVaporize = async () => {
             closeVaporizeModal();
             if (!state.isCreator || !state.room) return;
-            sendSys({ type: 'vaporize', by: state.myName });
-            setTimeout(() => executeLocalWipe('Room vaporized. All session memory purged.'), 120);
+            try {
+                await sendSys({ type: 'vaporize', by: state.myName });
+            } catch {}
+            setTimeout(() => executeLocalWipe('Room vaporized. All session memory purged.'), 150);
         };
 
-        window.leaveRoom = () => executeLocalWipe('You disconnected from the TempRoom.');
+        window.leaveRoom = () => executeLocalWipe('You left the room.');
 
         function executeLocalWipe(reason) {
             try { state.room?.leave(); } catch {}
@@ -718,16 +795,15 @@
             `;
             document.getElementById('room-view').classList.add('hidden');
             document.getElementById('lobby-view').classList.remove('hidden');
-            document.getElementById('creator-badge').classList.add('hidden');
             document.getElementById('btn-vaporize').classList.add('hidden');
-            setStatus('standby', 'Standby');
+            setStatus('standby', 'Idle');
             showToast(reason, 'info');
         }
 
         // Helpers
         window.copyInviteLink = () => {
             const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomTitle)}#${state.roomCode}`;
-            navigator.clipboard.writeText(url).then(() => showToast('Invite link copied (code stays in #hash).', 'success'));
+            navigator.clipboard.writeText(url).then(() => showToast('Invite link copied.', 'success'));
         };
 
         window.openLightbox = (url) => {
@@ -767,7 +843,7 @@
                 return;
             }
             const names = Array.from(state.typingPeers).map(id => state.peers.get(id)?.name ?? 'Peer');
-            txt.textContent = names.length === 1 ? `${names[0]} is typing...` : `${names.length} peers are typing...`;
+            txt.textContent = names.length === 1 ? `${names[0]} is typing...` : `${names.length} peers typing...`;
             bar.classList.remove('hidden');
         }
 
@@ -807,17 +883,17 @@
 
         // Event Bindings: Composer, Typing, Drag & Drop, Paste, Invite Auto-fill
         document.addEventListener('DOMContentLoaded', () => {
-            generatePin();
-
-            // Auto-fill from invite URL (?room=Title#123456)
             const params = new URLSearchParams(window.location.search);
             const roomParam = params.get('room');
             const hashCode = window.location.hash.replace('#', '').trim();
+
             if (roomParam && /^[A-Za-z0-9]{6}$/.test(hashCode)) {
-                window.setLobbyMode('join');
+                window.setLobbyMode('join', true);
                 document.getElementById('input-room').value = roomParam;
                 document.getElementById('input-code').value = hashCode;
                 document.getElementById('input-name').focus();
+            } else {
+                window.setLobbyMode('create');
             }
 
             const msgInput = document.getElementById('msg-input');
