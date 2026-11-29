@@ -336,16 +336,19 @@
                 </button>
             </div>
 
+            <!-- Staged Attachments Tray (Cancel before sending) -->
+            <div id="staging-tray" class="hidden px-3 sm:px-4 py-2.5 bg-slate-950/90 border-t border-slate-800 flex items-center gap-2.5 overflow-x-auto custom-scrollbar shrink-0 select-none"></div>
+
             <!-- Composer Bar -->
             <div class="p-2.5 sm:p-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] bg-slate-900/95 border-t border-slate-800 shrink-0">
                 <div class="flex items-end gap-2">
                     <input type="file" id="file-picker" class="hidden" multiple>
-                    <button type="button" id="btn-attach" onclick="document.getElementById('file-picker').click()" title="Attach Image, PDF, or File" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors shrink-0 select-none">
+                    <button type="button" id="btn-attach" onclick="document.getElementById('file-picker').click()" title="Attach Images, PDFs, or Files" class="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors shrink-0 select-none">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
                     </button>
-                    <textarea id="msg-input" rows="1" placeholder="Write a message or paste an image..."
+                    <textarea id="msg-input" rows="1" placeholder="Write a message, drop files, or paste images..."
                               class="flex-1 min-h-[40px] max-h-[120px] bg-slate-950 border border-slate-700/80 rounded-xl px-3.5 py-2 text-base sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 resize-none custom-scrollbar leading-snug"></textarea>
-                    <button type="button" id="btn-send" onclick="sendTextMessage()" class="h-10 px-3.5 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 select-none">
+                    <button type="button" id="btn-send" onclick="sendComposerPayload()" class="h-10 px-3.5 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shrink-0 select-none">
                         <span class="hidden sm:inline">Send</span>
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
                     </button>
@@ -427,6 +430,9 @@
             leaveTimers: new Map(), // name -> timeoutId
             keepaliveTimer: null,
             incomingFiles: new Map(), // fileId -> { meta, peerId, chunks, received }
+            stagedFiles: [], // { id, file, previewUrl }
+            cancelledFiles: new Set(),
+            fileUrls: new Map(), // id -> objectUrl
             objectUrls: [],
             typingPeers: new Set(),
             typingTimeout: null,
@@ -713,6 +719,13 @@
                     if (data.active) state.typingPeers.add(peerId);
                     else state.typingPeers.delete(peerId);
                     updateTypingUI();
+                } else if (data.type === 'delete_msg' && data.id) {
+                    removeMessageFromDomAndHistory(data.id);
+                } else if (data.type === 'file_cancel' && data.id) {
+                    state.incomingFiles.delete(data.id);
+                    const status = document.getElementById(`fstatus-${data.id}`);
+                    if (status) status.textContent = 'Cancelled by sender';
+                    document.getElementById(`fprog-wrap-${data.id}`)?.classList.add('hidden');
                 } else if (data.type === 'vaporize') {
                     executeLocalWipe(`Room vaporized by ${data.by ?? 'Creator'}.`);
                 }
@@ -829,24 +842,146 @@
             }
         };
 
-        window.sendTextMessage = () => {
+        // Staging Tray for Multi-File Uploads (Cancel before sending)
+        window.stageFiles = (fileList) => {
+            if (!fileList?.length) return;
+            for (const file of fileList) {
+                if (file.size === 0) {
+                    showToast(`Skipped empty file "${file.name}".`, 'error');
+                    continue;
+                }
+                const id = `stg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                const previewUrl = file.type?.startsWith('image/') ? URL.createObjectURL(file) : null;
+                state.stagedFiles.push({ id, file, previewUrl });
+            }
+            renderStagingTray();
+            document.getElementById('msg-input')?.focus();
+        };
+
+        window.removeStagedFile = (id) => {
+            const idx = state.stagedFiles.findIndex(item => item.id === id);
+            if (idx === -1) return;
+            const [removed] = state.stagedFiles.splice(idx, 1);
+            if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+            renderStagingTray();
+        };
+
+        window.clearStagedFiles = () => {
+            state.stagedFiles.forEach(item => { if (item.previewUrl) URL.revokeObjectURL(item.previewUrl); });
+            state.stagedFiles = [];
+            renderStagingTray();
+        };
+
+        function renderStagingTray() {
+            const tray = document.getElementById('staging-tray');
+            if (!tray) return;
+            if (state.stagedFiles.length === 0) {
+                tray.classList.add('hidden');
+                tray.innerHTML = '';
+                return;
+            }
+            tray.classList.remove('hidden');
+            tray.innerHTML = '';
+
+            state.stagedFiles.forEach(item => {
+                const chip = document.createElement('div');
+                chip.className = 'relative flex items-center gap-2 bg-slate-900 border border-slate-700/80 rounded-xl p-1.5 pr-7 shrink-0 max-w-[200px]';
+
+                if (item.previewUrl) {
+                    const img = document.createElement('img');
+                    img.src = item.previewUrl;
+                    img.className = 'w-9 h-9 rounded-lg object-cover shrink-0';
+                    chip.appendChild(img);
+                } else {
+                    const icon = document.createElement('div');
+                    icon.className = 'w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center text-blue-400 shrink-0 text-[10px] mono font-bold';
+                    icon.textContent = (item.file.name.split('.').pop() || 'FILE').slice(0, 4).toUpperCase();
+                    chip.appendChild(icon);
+                }
+
+                const meta = document.createElement('div');
+                meta.className = 'min-w-0';
+                meta.innerHTML = `<p class="text-[11px] font-medium text-slate-200 truncate">${escapeHtml(item.file.name)}</p><p class="text-[10px] text-slate-500 mono">${formatBytes(item.file.size)}</p>`;
+                chip.appendChild(meta);
+
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.title = 'Remove before sending';
+                rm.className = 'absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-800 hover:bg-rose-600 text-slate-400 hover:text-white flex items-center justify-center text-xs transition-colors';
+                rm.textContent = '×';
+                rm.addEventListener('click', () => window.removeStagedFile(item.id));
+                chip.appendChild(rm);
+
+                tray.appendChild(chip);
+            });
+        }
+
+        // Unified Send: Text + Any Staged Files
+        window.sendComposerPayload = async () => {
+            if (!state.room) return;
             const input = document.getElementById('msg-input');
             const text = input?.value?.trim();
-            if (!text || !state.room) return;
+            const hasFiles = state.stagedFiles.length > 0;
 
-            const id = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-            const replyTo = state.replyTo ? { ...state.replyTo } : null;
+            if (!text && !hasFiles) return;
 
-            sendChat({ id, text, name: state.myName, time, replyTo });
-            sendSys({ type: 'typing', active: false });
-            appendMessage({ id, sender: state.myName, text, self: true, time, replyTo });
+            if (text) {
+                const id = `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const replyTo = state.replyTo ? { ...state.replyTo } : null;
 
-            window.clearReply();
-            input.value = '';
-            input.style.height = 'auto';
-            window.scrollToBottom(true);
+                sendChat({ id, text, name: state.myName, time, replyTo });
+                sendSys({ type: 'typing', active: false });
+                appendMessage({ id, sender: state.myName, text, self: true, time, replyTo });
+
+                window.clearReply();
+                input.value = '';
+                input.style.height = 'auto';
+                window.scrollToBottom(true);
+            }
+
+            if (hasFiles) {
+                const filesToSend = state.stagedFiles.map(s => s.file);
+                window.clearStagedFiles();
+                await sendFiles(filesToSend);
+            }
         };
+
+        window.cancelTransfer = (fileId) => {
+            state.cancelledFiles.add(fileId);
+            try { sendSys({ type: 'file_cancel', id: fileId }); } catch {}
+            const status = document.getElementById(`fstatus-${fileId}`);
+            if (status) status.textContent = 'Cancelled';
+            document.getElementById(`fprog-wrap-${fileId}`)?.classList.add('hidden');
+            document.getElementById(`fcancel-${fileId}`)?.classList.add('hidden');
+        };
+
+        window.deleteMessage = (id) => {
+            if (!id) return;
+            removeMessageFromDomAndHistory(id);
+            if (state.room) {
+                try { sendSys({ type: 'delete_msg', id }); } catch {}
+            }
+        };
+
+        function removeMessageFromDomAndHistory(id) {
+            const msgEl = document.getElementById(`msg-${id}`) || document.getElementById(`file-${id}`);
+            if (msgEl) msgEl.remove();
+
+            const url = state.fileUrls.get(id);
+            if (url) {
+                URL.revokeObjectURL(url);
+                state.fileUrls.delete(id);
+            }
+
+            try {
+                const s = getStoredSession();
+                if (s && Array.isArray(s.messages)) {
+                    s.messages = s.messages.filter(m => m.id !== id);
+                    sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+                }
+            } catch {}
+        }
 
         async function sendFiles(fileList) {
             if (!state.room || !fileList?.length) return;
@@ -855,17 +990,14 @@
                 return;
             }
             if (state.sendingFiles) {
-                showToast('Wait for current transfer to finish.', 'info');
+                showToast('Wait for current batch transfer to finish.', 'info');
                 return;
             }
 
             state.sendingFiles = true;
             try {
                 for (const file of fileList) {
-                    if (file.size === 0) {
-                        showToast(`Skipped empty file "${file.name}".`, 'error');
-                        continue;
-                    }
+                    if (file.size === 0) continue;
                     const fileId = `f-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
                     const buffer = await file.arrayBuffer();
                     const totalChunks = Math.max(1, Math.ceil(buffer.byteLength / CHUNK_SIZE));
@@ -882,14 +1014,28 @@
                     await sendMeta(meta);
                     createFileBubble(fileId, state.myName, file.name, file.size, meta.mime, true);
 
+                    let cancelled = false;
                     for (let idx = 0; idx < totalChunks; idx++) {
+                        if (state.cancelledFiles.has(fileId)) {
+                            state.cancelledFiles.delete(fileId);
+                            cancelled = true;
+                            break;
+                        }
                         const slice = new Uint8Array(buffer.slice(idx * CHUNK_SIZE, (idx + 1) * CHUNK_SIZE));
                         await sendChunk(slice, null, { id: fileId, idx });
+
+                        // Yield every 8 chunks (512 KB) to prevent WebRTC buffer overflow on large files
+                        if (idx % 8 === 7) {
+                            await new Promise(r => setTimeout(r, 2));
+                        }
+
                         const pct = Math.round(((idx + 1) / totalChunks) * 100);
                         updateFileProgress(fileId, pct);
                     }
 
-                    finalizeFileBubble(fileId, file, meta);
+                    if (!cancelled) {
+                        finalizeFileBubble(fileId, file, meta);
+                    }
                 }
             } catch (err) {
                 console.error(err);
@@ -916,6 +1062,10 @@
             }
         };
 
+        function linkifyEscapedText(escaped) {
+            return escaped.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="underline text-blue-300 hover:text-blue-200 break-all">$1</a>');
+        }
+
         function appendMessage({ id, sender, text, self, time, replyTo }, save = true) {
             document.getElementById('empty-state')?.remove();
             const feed = document.getElementById('chat-feed');
@@ -929,23 +1079,20 @@
             wrap.id = `msg-${id}`;
             wrap.className = `group flex flex-col ${self ? 'items-end' : 'items-start'}`;
 
-            const quoteHtml = replyTo ? `
-                <button type="button" class="reply-quote block w-full text-left mb-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/60 border-l-2 border-blue-400 text-[11px] hover:bg-slate-950/90 transition-colors" data-jump="${escapeHtml(replyTo.id)}">
-                    <span class="block font-semibold text-blue-400">${escapeHtml(replyTo.sender)}</span>
-                    <span class="block text-slate-400 truncate">${escapeHtml(replyTo.snippet)}</span>
-                </button>
-            ` : '';
+            // Compact WhatsApp/Messenger-style quoted reply (no outer whitespace-pre-wrap!)
+            const quoteHtml = replyTo
+                ? `<button type="button" class="reply-quote block w-full text-left mb-1.5 px-2.5 py-1 rounded-md bg-slate-950/55 border-l-[3px] border-blue-400 text-[11px] leading-tight hover:bg-slate-950/85 transition-colors" data-jump="${escapeHtml(replyTo.id)}"><span class="block font-semibold text-blue-400 truncate">${escapeHtml(replyTo.sender)}</span><span class="block text-slate-400 truncate">${escapeHtml(replyTo.snippet)}</span></button>`
+                : '';
 
-            wrap.innerHTML = `
-                <div class="flex items-center gap-2 mb-1 px-1">
-                    <span class="text-[11px] font-semibold ${self ? 'text-blue-400' : 'text-slate-300'}">${escapeHtml(sender)}</span>
-                    <span class="text-[10px] text-slate-500 mono">${escapeHtml(time ?? '')}</span>
-                    <button type="button" class="reply-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-blue-400 transition-opacity px-1" title="Reply">↩ Reply</button>
-                </div>
-                <div class="msg-bubble px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap ${self ? 'bg-blue-600/20 border border-blue-500/30 text-slate-100 rounded-tr-sm' : 'bg-slate-800/80 border border-slate-700/70 text-slate-200 rounded-tl-sm'}">${quoteHtml}<span>${escapeHtml(text)}</span></div>
-            `;
+            const deleteBtnHtml = self
+                ? `<button type="button" class="delete-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-rose-400 transition-opacity px-1" title="Delete for everyone">🗑</button>`
+                : '';
+
+            wrap.innerHTML = `<div class="flex items-center gap-1.5 mb-1 px-1"><span class="text-[11px] font-semibold ${self ? 'text-blue-400' : 'text-slate-300'}">${escapeHtml(sender)}</span><span class="text-[10px] text-slate-500 mono">${escapeHtml(time ?? '')}</span><button type="button" class="reply-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-blue-400 transition-opacity px-1" title="Reply">↩</button><button type="button" class="copy-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-slate-200 transition-opacity px-1" title="Copy">📋</button>${deleteBtnHtml}</div><div class="msg-bubble px-3.5 py-2 rounded-2xl text-sm leading-relaxed ${self ? 'bg-blue-600/20 border border-blue-500/30 text-slate-100 rounded-tr-sm' : 'bg-slate-800/80 border border-slate-700/70 text-slate-200 rounded-tl-sm'}">${quoteHtml}<div class="msg-text whitespace-pre-wrap">${linkifyEscapedText(escapeHtml(text))}</div></div>`;
 
             wrap.querySelector('.reply-trigger')?.addEventListener('click', () => window.setReply(id, sender, text));
+            wrap.querySelector('.copy-trigger')?.addEventListener('click', () => navigator.clipboard.writeText(text).then(() => showToast('Copied.', 'info')));
+            wrap.querySelector('.delete-trigger')?.addEventListener('click', () => window.deleteMessage(id));
             wrap.querySelector('.reply-quote')?.addEventListener('click', (ev) => {
                 const targetId = ev.currentTarget.getAttribute('data-jump');
                 if (targetId) window.jumpToMessage(targetId);
@@ -975,30 +1122,19 @@
             wrap.id = `file-${id}`;
             wrap.className = `group flex flex-col ${self ? 'items-end' : 'items-start'}`;
 
-            wrap.innerHTML = `
-                <div class="flex items-center gap-2 mb-1 px-1">
-                    <span class="text-[11px] font-semibold ${self ? 'text-blue-400' : 'text-slate-300'}">${escapeHtml(sender)}</span>
-                    <span class="text-[10px] text-slate-500 mono">${formatBytes(size)}</span>
-                    <button type="button" class="reply-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-blue-400 transition-opacity px-1" title="Reply">↩ Reply</button>
-                </div>
-                <div class="msg-bubble p-3 rounded-2xl border ${self ? 'bg-blue-600/15 border-blue-500/30 rounded-tr-sm' : 'bg-slate-800/80 border-slate-700/70 rounded-tl-sm'} min-w-[210px]">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-blue-400 shrink-0">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <p class="text-xs font-semibold text-white truncate">${escapeHtml(name)}</p>
-                            <p class="text-[10px] text-slate-400 mono" id="fstatus-${id}">Transferring...</p>
-                        </div>
-                    </div>
-                    <div class="w-full h-1 bg-slate-900 rounded-full overflow-hidden mt-2.5" id="fprog-wrap-${id}">
-                        <div class="h-full bg-blue-500 transition-all duration-100" id="fprog-${id}" style="width: 0%"></div>
-                    </div>
-                    <div id="fpreview-${id}" class="mt-2.5 hidden"></div>
-                </div>
-            `;
+            const deleteBtnHtml = self
+                ? `<button type="button" class="delete-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-rose-400 transition-opacity px-1" title="Delete for everyone">🗑</button>`
+                : '';
+
+            const cancelBtnHtml = self
+                ? `<button type="button" id="fcancel-${id}" class="text-[10px] text-rose-400 hover:text-rose-300 mono ml-2" title="Cancel upload">Cancel</button>`
+                : '';
+
+            wrap.innerHTML = `<div class="flex items-center gap-1.5 mb-1 px-1"><span class="text-[11px] font-semibold ${self ? 'text-blue-400' : 'text-slate-300'}">${escapeHtml(sender)}</span><span class="text-[10px] text-slate-500 mono">${formatBytes(size)}</span><button type="button" class="reply-trigger opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[10px] text-slate-400 hover:text-blue-400 transition-opacity px-1" title="Reply">↩</button>${deleteBtnHtml}</div><div class="msg-bubble p-3 rounded-2xl border ${self ? 'bg-blue-600/15 border-blue-500/30 rounded-tr-sm' : 'bg-slate-800/80 border-slate-700/70 rounded-tl-sm'} min-w-[210px]"><div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-blue-400 shrink-0"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg></div><div class="min-w-0 flex-1"><p class="text-xs font-semibold text-white truncate">${escapeHtml(name)}</p><p class="text-[10px] text-slate-400 mono flex items-center"><span id="fstatus-${id}">Transferring...</span>${cancelBtnHtml}</p></div></div><div class="w-full h-1 bg-slate-900 rounded-full overflow-hidden mt-2.5" id="fprog-wrap-${id}"><div class="h-full bg-blue-500 transition-all duration-100" id="fprog-${id}" style="width: 0%"></div></div><div id="fpreview-${id}" class="mt-2.5 hidden"></div></div>`;
 
             wrap.querySelector('.reply-trigger')?.addEventListener('click', () => window.setReply(id, sender, `📎 ${name}`));
+            wrap.querySelector('.delete-trigger')?.addEventListener('click', () => window.deleteMessage(id));
+            wrap.querySelector(`#fcancel-${id}`)?.addEventListener('click', () => window.cancelTransfer(id));
             feed.appendChild(wrap);
             window.scrollToBottom(self || wasNearBottom);
         }
@@ -1011,8 +1147,10 @@
         function finalizeFileBubble(id, blob, meta) {
             const url = URL.createObjectURL(blob);
             state.objectUrls.push(url);
+            state.fileUrls.set(id, url);
 
             document.getElementById(`fprog-wrap-${id}`)?.classList.add('hidden');
+            document.getElementById(`fcancel-${id}`)?.classList.add('hidden');
             const status = document.getElementById(`fstatus-${id}`);
             if (status) status.textContent = `${formatBytes(meta.size)} • Ready`;
 
@@ -1080,6 +1218,9 @@
 
         function executeLocalWipe(reason) {
             clearSessionStorage();
+            window.clearStagedFiles();
+            state.cancelledFiles.clear();
+            state.fileUrls.clear();
             clearInterval(state.keepaliveTimer);
             state.keepaliveTimer = null;
             state.leaveTimers.forEach(t => clearTimeout(t));
@@ -1204,12 +1345,15 @@
             }
         }
 
-        function playDing(force = false) {
+        async function playDing(force = false) {
             if (!force && !alertPrefs.sound) return;
             unlockAudio();
             if (!audioCtx) return;
 
             try {
+                if (audioCtx.state === 'suspended') {
+                    await audioCtx.resume();
+                }
                 const now = audioCtx.currentTime;
                 const gain = audioCtx.createGain();
                 gain.connect(audioCtx.destination);
@@ -1383,7 +1527,7 @@
             msgInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
-                    window.sendTextMessage();
+                    window.sendComposerPayload();
                 }
             });
             msgInput.addEventListener('input', () => {
@@ -1406,18 +1550,18 @@
                 }
                 if (files.length) {
                     e.preventDefault();
-                    sendFiles(files);
+                    window.stageFiles(files);
                 }
             });
 
             document.getElementById('file-picker').addEventListener('change', (e) => {
-                sendFiles(e.target.files);
+                window.stageFiles(e.target.files);
                 e.target.value = '';
             });
 
             ['dragenter', 'dragover'].forEach(evt => feed.addEventListener(evt, (e) => { e.preventDefault(); feed.classList.add('drop-active'); }));
             ['dragleave', 'drop'].forEach(evt => feed.addEventListener(evt, (e) => { e.preventDefault(); feed.classList.remove('drop-active'); }));
-            feed.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) sendFiles(e.dataTransfer.files); });
+            feed.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) window.stageFiles(e.dataTransfer.files); });
 
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape' && !document.getElementById('room-view').classList.contains('hidden')) {
