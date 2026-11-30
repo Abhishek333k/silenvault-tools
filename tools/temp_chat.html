@@ -99,7 +99,10 @@
         .msg-bubble {
             max-width: min(85%, 560px);
             word-wrap: break-word;
-            overflow-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+        .msg-text {
+            overflow-wrap: anywhere;
         }
         .media-preview {
             max-width: min(280px, 65vw);
@@ -917,7 +920,10 @@
 
         window.jumpToMessage = (id) => {
             const el = document.getElementById(`msg-${id}`) || document.getElementById(`file-${id}`);
-            if (!el) return;
+            if (!el) {
+                showToast('Original message was deleted or unavailable.', 'info');
+                return;
+            }
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             const bubble = el.querySelector('.msg-bubble');
             if (bubble) {
@@ -1050,6 +1056,9 @@
         };
 
         function removeMessageFromDomAndHistory(id) {
+            if (state.replyTo?.id === id) {
+                window.clearReply();
+            }
             const msgEl = document.getElementById(`msg-${id}`) || document.getElementById(`file-${id}`);
             if (msgEl) msgEl.remove();
 
@@ -1103,7 +1112,7 @@
 
                     let cancelled = false;
                     for (let idx = 0; idx < totalChunks; idx++) {
-                        if (state.cancelledFiles.has(fileId)) {
+                        if (!state.room || state.cancelledFiles.has(fileId)) {
                             state.cancelledFiles.delete(fileId);
                             cancelled = true;
                             break;
@@ -1120,13 +1129,15 @@
                         updateFileProgress(fileId, pct);
                     }
 
-                    if (!cancelled) {
+                    if (!cancelled && state.room) {
                         finalizeFileBubble(fileId, file, meta, true, true);
                     }
                 }
             } catch (err) {
-                console.error(err);
-                showToast('File transfer failed.', 'error');
+                if (state.room) {
+                    console.error(err);
+                    showToast('File transfer failed.', 'error');
+                }
             } finally {
                 state.sendingFiles = false;
             }
@@ -1159,7 +1170,7 @@
             const wasNearBottom = isNearBottom();
 
             if (save) {
-                persistSessionMessage({ id, sender, text, self, time, replyTo });
+                persistSessionMessage({ id, sender, text, self, time, replyTo, createdAt: Date.now() });
             }
 
             const wrap = document.createElement('div');
@@ -1590,7 +1601,15 @@
             const roomParam = params.get('room');
             const hashCode = window.location.hash.replace('#', '').trim();
 
-            if (stored && stored.roomTitle && stored.roomCode && stored.myName) {
+            const hasInvite = Boolean(roomParam && /^[A-Za-z0-9]{6}$/.test(hashCode));
+            const matchesStored = stored && stored.roomTitle === roomParam && stored.roomCode === hashCode;
+
+            if (hasInvite && stored && !matchesStored) {
+                // Explicit invite to a different room overrides stale session
+                clearSessionStorage();
+            }
+
+            if (stored && stored.roomTitle && stored.roomCode && stored.myName && (!hasInvite || matchesStored)) {
                 // Auto-restore per-tab session on refresh / reopened tab
                 state.sessionToken = stored.sessionToken || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}`);
                 state.myName = stored.myName;
@@ -1602,16 +1621,21 @@
                 switchToRoomView();
                 setStatus('connecting', 'Reconnecting...');
 
-                const savedMsgs = Array.isArray(stored.messages) ? stored.messages : [];
-                const savedFiles = await idbLoadFiles(state.sessionToken);
+                const savedMsgs = (Array.isArray(stored.messages) ? stored.messages : []).map(m => ({ kind: 'msg', ts: m.createdAt || 0, data: m }));
+                const savedFiles = (await idbLoadFiles(state.sessionToken)).map(f => ({ kind: 'file', ts: f.createdAt || 0, data: f }));
+                const timeline = [...savedMsgs, ...savedFiles].sort((a, b) => a.ts - b.ts);
 
-                savedMsgs.forEach(m => appendMessage(m, false));
-                savedFiles.forEach(f => {
-                    createFileBubble(f.id, f.sender, f.name, f.size, f.mime, Boolean(f.self));
-                    finalizeFileBubble(f.id, f.blob, f, false, Boolean(f.self));
+                timeline.forEach(item => {
+                    if (item.kind === 'msg') {
+                        appendMessage(item.data, false);
+                    } else {
+                        const f = item.data;
+                        createFileBubble(f.id, f.sender, f.name, f.size, f.mime, Boolean(f.self));
+                        finalizeFileBubble(f.id, f.blob, f, false, Boolean(f.self));
+                    }
                 });
 
-                if (savedMsgs.length > 0 || savedFiles.length > 0) {
+                if (timeline.length > 0) {
                     appendSystemNotice('Session restored after reload.');
                 }
 
@@ -1621,7 +1645,7 @@
                 } catch {
                     setStatus('error', 'Reconnect failed');
                 }
-            } else if (roomParam && /^[A-Za-z0-9]{6}$/.test(hashCode)) {
+            } else if (hasInvite) {
                 window.setLobbyMode('join', true);
                 document.getElementById('input-room').value = roomParam;
                 document.getElementById('input-code').value = hashCode;
