@@ -403,7 +403,7 @@
         import { joinRoom } from 'https://esm.sh/trystero@0.21.4/mqtt';
 
         const CHUNK_SIZE = 64 * 1024; // 64KB raw binary chunks
-        const JOIN_VERIFY_TIMEOUT_MS = 6000;
+        const JOIN_VERIFY_TIMEOUT_MS = 12000; // Allow 12s for mobile/NAT WebRTC handshakes
         const KEEPALIVE_INTERVAL_MS = 15000;
         const RELIABLE_MQTT_RELAYS = [
             'wss://broker.hivemq.com:8884/mqtt'
@@ -1629,6 +1629,11 @@
             } else {
                 window.setLobbyMode('create');
             }
+
+            const codeInput = document.getElementById('input-code');
+            codeInput?.addEventListener('input', () => {
+                codeInput.value = codeInput.value.replace(/\s+/g, '').slice(0, 6);
+            });
 
             const feed = document.getElementById('chat-feed');
             feed.addEventListener('scroll', () => {
