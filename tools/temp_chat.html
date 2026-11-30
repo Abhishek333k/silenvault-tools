@@ -372,31 +372,6 @@
             </script>
         </div>
 
-        <!-- SEO & Architectural Documentation Section -->
-        <section class="mt-8 pt-10 border-t border-slate-800/80 text-slate-300 space-y-8">
-            <div class="max-w-3xl">
-                <h2 class="text-xl sm:text-2xl font-bold text-white mb-3">How TempRoom Works Without Servers</h2>
-                <p class="text-sm text-slate-400 leading-relaxed">
-                    <strong>SilenVault TempRoom</strong> establishes direct, encrypted <strong>WebRTC DataChannels</strong> between participants using only a case-sensitive Room Title and a 6-digit access code. No messages, images, or PDFs are ever uploaded to or stored on a backend database.
-                </p>
-            </div>
-
-            <div class="grid sm:grid-cols-3 gap-5">
-                <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
-                    <h3 class="text-sm font-bold text-white mb-2">1. Verified Active Rooms</h3>
-                    <p class="text-xs text-slate-400 leading-relaxed">Your browser hashes the exact case-sensitive Room Title and 6-digit PIN locally via SHA-256. Joiners must verify an active room host before entering—preventing ghost rooms.</p>
-                </div>
-                <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
-                    <h3 class="text-sm font-bold text-white mb-2">2. Direct Binary File Drop</h3>
-                    <p class="text-xs text-slate-400 leading-relaxed">Drop images, PDFs, or archives directly into the feed. Files are streamed as raw binary chunks over WebRTC DataChannels with instant inline previews and integrity checks.</p>
-                </div>
-                <div class="p-5 rounded-xl bg-slate-900/50 border border-slate-800">
-                    <h3 class="text-sm font-bold text-white mb-2">3. Creator Vaporize Control</h3>
-                    <p class="text-xs text-slate-400 leading-relaxed">The room creator can click <strong>Vaporize</strong> at any moment to broadcast an immediate wipe signal—clearing all messages and object URLs from every participant's browser RAM.</p>
-                </div>
-            </div>
-        </section>
-
     </main>
 
     <sv-footer base-path=".."></sv-footer>

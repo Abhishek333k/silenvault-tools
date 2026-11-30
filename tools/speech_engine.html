@@ -322,10 +322,12 @@
 
         function downloadTranscript() {
             if (!sttOutput.value.trim()) return;
+            const url = URL.createObjectURL(new Blob([sttOutput.value], { type: 'text/plain' }));
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([sttOutput.value], { type: 'text/plain' }));
+            a.href = url;
             a.download = `Transcription_${Date.now()}.txt`;
             a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
     </script>
 </body>

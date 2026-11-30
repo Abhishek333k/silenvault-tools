@@ -693,6 +693,7 @@
             } else {
                 const blob = await tempEngine.getRawData("png");
                 const img = new Image();
+                const blobUrl = URL.createObjectURL(blob);
                 img.onload = () => {
                     const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
                     const pad = targetSize * 0.15; 
@@ -712,8 +713,10 @@
                     ctx.drawImage(img, pad, imgY, targetSize, targetSize);
                     
                     const link = document.createElement('a'); link.download = `Framed_QR_Code_${Date.now()}.png`; link.href = canvas.toDataURL('image/png'); link.click();
+                    URL.revokeObjectURL(blobUrl);
                 };
-                img.src = URL.createObjectURL(blob);
+                img.onerror = () => URL.revokeObjectURL(blobUrl);
+                img.src = blobUrl;
             }
         }
 

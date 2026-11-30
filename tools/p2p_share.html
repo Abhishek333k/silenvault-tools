@@ -426,6 +426,7 @@
                             if (this.activeReceiveFile && this.activeReceiveFile.meta.id === data.id) {
                                 const blob = new Blob(this.activeReceiveFile.chunks, { type: this.activeReceiveFile.meta.mime });
                                 const dataUrl = URL.createObjectURL(blob);
+                                (this.objectUrls = this.objectUrls || []).push(dataUrl);
                                 this.replaceProgressWithFile(data.id, this.activeReceiveFile.meta.name, this.activeReceiveFile.meta.mime, dataUrl, 'remote');
                                 this.activeReceiveFile = null;
                             }
@@ -511,6 +512,7 @@
                         setTimeout(() => this.readNextChunk(), 0);
                     } else {
                         const finalDataUrl = URL.createObjectURL(file);
+                        (this.objectUrls = this.objectUrls || []).push(finalDataUrl);
                         this.replaceProgressWithFile(id, file.name, file.type, finalDataUrl, 'local');
                         this.activeSendFile = null;
                         this.channel.send(JSON.stringify({ type: 'file-done', id: id }));
@@ -631,6 +633,9 @@
         };
 
         document.addEventListener('DOMContentLoaded', () => P2PEngine.init());
+        window.addEventListener('beforeunload', () => {
+            (P2PEngine.objectUrls || []).forEach(u => URL.revokeObjectURL(u));
+        });
     </script>
 </body>
 </html>
